@@ -1,0 +1,85 @@
+# myapi — LOCAL ACCEPTANCE STAND: proves the whole SSL
+# pipeline WITHOUT real Let's Encrypt and WITHOUT real DuckDNS.
+#
+# Composition (separate compose project "myapi-stand"):
+#   pebble  — LET'S ENCRYPT TEST CA (ghcr.io/letsencrypt/pebble);
+#             ACME API on pebble:14000, reachable ONLY inside the
+#             stand network "myapi-stand";
+#   myapi   — the SAME myapi:latest image (reused; built only when
+#             missing) with the ssl mounts (letsencrypt:ro + acme
+#             webroot), published on loopback 127.0.0.1:8442:80 and
+#             127.0.0.1:8443:443;
+#   certbot — one-shot helper (docker run, see setup-duckdns.sh).
+#
+# DNS inside the stand network: the myapi service carries the network
+# alias "myapi-stand.duckdns.org" — every container on the network
+# (pebble validating http-01, certbot) resolves the fake duck name to
+# the myapi container. Validation traffic never leaves the machine and
+# never touches real LE. httpPort in pebble-stand.json is 80 = the
+# in-container nginx port the challenges are served on.
+#
+# The stand publishes nothing off-loopback. Production uses
+# deploy/ssl/docker-compose.ssl.yml instead.
+
+services:
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    container_name: myapi-stand-pebble
+    command: -config /test/config/pebble-stand.json
+    environment:
+      # no artificial validation latency / always-real validation
+      - PEBBLE_VA_NOSLEEP=1
+    volumes:
+      - ./pebble-stand.json:/test/config/pebble-stand.json:ro
+    networks:
+      stand:
+        aliases:
+          - pebble
+    restart: unless-stopped
+
+  myapi:
+    image: myapi:latest
+    container_name: myapi-stand-myapi
+    # NOTE: no `build` section on purpose — the stand REUSES the
+    # already-built myapi:latest image (same image as production).
+    # If it is missing, build it first: docker-compose build (root).
+    environment:
+      - GIT_TERMINAL_PROMPT=0
+    ports:
+      # loopback only — the stand never exposes anything publicly
+      - "127.0.0.1:8442:80"
+      - "127.0.0.1:8443:443"
+    volumes:
+      - stand_var:/app/var
+      - stand_env:/app/myapi.env.d
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme_webroot:/var/www/certbot
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      stand:
+        aliases:
+          # fake duck name -> this container (pebble http-01 target)
+          - myapi-stand.duckdns.org
+    restart: unless-stopped
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: myapi-stand-certbot
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme_webroot:/var/www/certbot
+    networks:
+      - stand
+    entrypoint: ["/bin/sh", "-c", "echo 'stand certbot helper (one-shot): docker run --network myapi-stand ... certbot/certbot <args>' && exit 0"]
+
+volumes:
+  stand_var:
+  stand_env:
+  letsencrypt:
+    # pebble-signed certs + keys (stand project scope)
+  acme_webroot:
+
+networks:
+  stand:
+    name: myapi-stand

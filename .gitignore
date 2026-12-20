@@ -1,0 +1,44 @@
+# --- secrets & env ---
+myapi.env
+*.env
+!.env.example
+myapi.env.example.real
+# DuckDNS token file — explicit, even though *.env covers it
+duckdns.env
+
+# --- runtime data (данные не в git) ---
+var/
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+
+# --- tmp: never in git ---
+tmp/
+
+# --- python ---
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# --- node (проверки JS) ---
+node_modules/
+
+# --- os / editor ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+
+# --- internal (never public; history in local branch internal-archive) ---
+Agents/
+Manager/
+NEW_PROJECT_Instruct_Temp/
+docs/
+RULES.md
+STATUS.md

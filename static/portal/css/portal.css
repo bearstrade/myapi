@@ -1,0 +1,578 @@
+/* ============================================================
+   myapi user portal — portal-specific styles.
+   Everything the shared admin css (../css/) does not carry:
+   login card, user card, frozen/viewer chips, tfoot total row,
+   help grid. Shared components (chips, tables, progress,
+   dropdowns, chart, toasts) come from static/css — this file
+   only ADDS portal classes, it never overrides admin ones.
+   Colors via theme.css variables only.
+   ============================================================ */
+
+/* --- login ---------------------------------------------------------------- */
+
+.login-wrap {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 348px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+  box-shadow: 0 1px 3px var(--shadow-1);
+  padding: 26px 24px 20px;
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 6px;
+}
+
+.login-brand .brand-mark {
+  width: 32px;
+  height: 32px;
+  font-size: 16px;
+}
+
+.login-brand .brand-name {
+  font-size: 17px;
+}
+
+.login-sub {
+  margin: 0 0 18px;
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.login-error {
+  display: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-m);
+  background: var(--danger-dim);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.login-error.show {
+  display: flex;
+  animation: login-shake 260ms ease;
+}
+
+.login-error .ico {
+  margin-top: 1px;
+  flex: none;
+}
+
+@keyframes login-shake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+.login-info {
+  display: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-m);
+  background: var(--info-dim);
+  border: 1px solid color-mix(in srgb, var(--info) 40%, transparent);
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.login-info.show {
+  display: flex;
+}
+
+.login-info .ico {
+  margin-top: 1px;
+  flex: none;
+  color: var(--info);
+}
+
+.login-foot {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-small);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* --- topbar userbox (sign out) --------------------------------------------- */
+
+.userbox {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  background: var(--bg-inset);
+}
+
+.userbox .avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+
+.userbox .user-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.userbox .signout {
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  transition: background var(--speed-fast) ease, color var(--speed-fast) ease;
+}
+
+.userbox .signout:hover {
+  background: var(--bg-panel-2);
+  color: var(--text);
+}
+
+/* --- my keys: user card ------------------------------------------------------ */
+
+.user-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.user-card .avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  flex: none;
+}
+
+.user-card .who {
+  min-width: 0;
+}
+
+.user-card .u-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  /* the display name is the headline after sign-in */
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.user-card .u-login {
+  /* mono login under the large display-name headline */
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  margin-top: 3px;
+  color: var(--text-3);
+}
+
+.user-card .u-meta {
+  margin-left: auto;
+  text-align: right;
+  font-size: var(--fs-small);
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+/* --- my keys: table ------------------------------------------------------------- */
+
+.table-label .label-mask {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* small dashed note under a status chip (e.g. "frozen by admin") */
+.chip-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.chip-note .ico {
+  width: 10px;
+  height: 10px;
+}
+
+/* viewer role chip on the user card */
+.chip-viewer {
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 40%, transparent);
+  background: var(--info-dim);
+}
+
+/* total row of the facts table (My usage) */
+.table tfoot td {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-inset);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* --- help ---------------------------------------------------------------------------- */
+
+.help-grid {
+  display: grid;
+  /* one equal-height row of cards — auto-fit keeps the
+     grid responsive and stretch makes every card in a row as tall as
+     the tallest one (owner demo note); narrow screens fall to a column */
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.help-grid .card .about-p:last-child {
+  margin-bottom: 0;
+}
+
+.about-code-block {
+  display: block;
+  padding: 9px 11px;
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-2);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* ---: summary preview card on My keys --------------------------------- */
+
+.summary-card .pg-month {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--text-1);
+}
+
+.summary-card .pg-month strong {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.pg-sub-title {
+  margin: 14px 0 6px;
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pg-limit-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.pg-limit-label {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pg-frozen-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 6px 10px;
+  font-size: var(--fs-small);
+  color: var(--warning);
+  background: var(--warning-dim);
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: var(--radius-m);
+}
+
+.pg-frozen-note .ico {
+  flex: 0 0 auto;
+}
+
+/* the anchor target of the frozen plaque: a short highlight flash */
+tr.row-flash > td {
+  animation: row-flash-kf 1.6s ease-out;
+}
+
+@keyframes row-flash-kf {
+  0% { background: color-mix(in srgb, var(--warning) 28%, transparent); }
+  100% { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  tr.row-flash > td { animation: none; }
+}
+
+/* ---: playground panel on My keys ------------------------------------- */
+
+.pg-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.pg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pg-head:hover .pg-head-title {
+  color: var(--accent);
+}
+
+.pg-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pg-head-title {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-1);
+}
+
+.pg-head-hint {
+  font-size: var(--fs-small);
+  color: var(--text-3);
+}
+
+.pg-head .ico-chevron {
+  transition: transform 0.18s ease;
+  color: var(--text-3);
+}
+
+.pg-card.open .pg-head .ico-chevron {
+  transform: rotate(180deg);
+}
+
+.pg-body {
+  display: none;
+  padding: 0 16px 16px;
+}
+
+.pg-card.open .pg-body {
+  display: block;
+}
+
+.pg-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pg-prompt {
+  width: 100%;
+  min-height: 74px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.pg-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.pg-note {
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+
+.pg-result {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.pg-answer-label {
+  font-size: var(--fs-small);
+  font-weight: 650;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+
+.pg-answer {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pg-spent {
+  margin-top: 8px;
+  font-size: var(--fs-small);
+}
+
+/* ---: login "forgot password" plaque ---------------------------------- */
+
+.login-forgot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 9px 11px;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-2);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+}
+
+.login-forgot .ico {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--text-3);
+}
+
+/* --- portal icons (SVG masks, admin base.css has no need for them) ------------- */
+
+.ico-clock {
+  --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 3'/></svg>");
+}
+
+/* language switcher slot on the login card: visible only
+   while the admin i18n flag is on; shares .lang-switch styles */
+.login-lang {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.ico-signout {
+  --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/><path d='m16 17 5-5-5-5M21 12H9'/></svg>");
+}
+
+/* --- mobile: burger overlay comes from../css/base.css;
+   here — login cards, user card, help grid, portal touch targets --- */
+
+@media (max-width: 767px) {
+  .login-wrap {
+    padding: 16px;
+  }
+
+  .login-card {
+    max-width: 400px;
+    padding: 20px 16px 16px;
+  }
+
+  .user-card {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .user-card .u-meta {
+    margin-left: 0;
+    text-align: left;
+    width: 100%;
+  }
+
+  .userbox {
+    max-width: 46vw;
+  }
+
+  .userbox .user-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .userbox .signout {
+    min-height: 40px; /* touch target */
+  }
+
+  .help-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* the limit rows and playground controls go vertical */
+  .pg-limit-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .pg-head {
+    padding: 12px 14px;
+  }
+
+  .pg-body {
+    padding: 0 14px 14px;
+  }
+}

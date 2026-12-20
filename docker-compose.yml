@@ -1,0 +1,73 @@
+# myapi — docker compose, base contour
+# Image: Alpine with the built-in nginx. The admin UI has no password,
+# so BOTH published ports stay on the host loopback:
+#   127.0.0.1:${MYAPI_PORT_HOST:-8080} -> 80   full contour (admin +
+#       portal + API): reach it over SSH: ssh -L 8080:127.0.0.1:8080
+#       user@server (or VPN/WireGuard/Tailscale) — see
+#       deploy/docker/README_RU.md;
+#   127.0.0.1:${MYAPI_PUBLIC_PORT:-8082} -> 8082  fail-closed public
+#       contour for an EXTERNAL reverse proxy running on the same host
+#       (Caddy / NPM / host nginx -> proxy_pass http://127.0.0.1:8082;
+#       ready template: deploy/nginx/myapi-public.conf). On 8082 nginx
+#       answers 404 to everything outside the allowlist (portal +
+#       Bearer API + i18n + /health), so the admin UI never leaks.
+#
+# Scenarios (deploy/docker/README_RU.md):
+#   (a) NO reverse proxy on the host yet — just use the loopback admin
+#       entrance (SSH tunnel); TLS comes later via the ssl layer
+#       (deploy/ssl/, DuckDNS + Let's Encrypt);
+#   (b) own reverse proxy on the host — point it at 127.0.0.1:8082
+#       (public, fail-closed) and keep 127.0.0.1:8080 for the admin.
+
+services:
+  myapi:
+    build:
+      context: .
+      # image tag; docker-compose v1 does not accept image under build
+    image: myapi:latest
+    container_name: myapi
+    # explicit identity: visible in docker ps / Portainer
+    labels:
+      - "org.opencontainers.image.title=myapi"
+      - "org.opencontainers.image.description=Personal mini-proxy to OpenAI-compatible APIs (Alpine + built-in nginx)"
+    # anonymous https upgrades only: git must never hang waiting for input
+    environment:
+      - GIT_TERMINAL_PROMPT=0
+    ports:
+      # loopback ONLY in both cases: the admin UI has no password;
+      # MYAPI_PORT_HOST / MYAPI_PUBLIC_PORT (.env next to compose or
+      # shell) override without editing this file
+      - "127.0.0.1:${MYAPI_PORT_HOST:-8080}:80"
+      - "127.0.0.1:${MYAPI_PUBLIC_PORT:-8082}:8082"
+    # data and secrets survive rebuilds: named volumes
+    volumes:
+      - myapi_var:/app/var
+      - myapi_env:/app/myapi.env.d
+    # host Ollama: host-gateway maps to the docker bridge IP, providers
+    # use http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    # see the Dockerfile HEALTHCHECK: curl /health through the in-container
+    # nginx (full chain) — compose just surfaces the state
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# The ssl contour (certbot + duckdns services, ports 80/443, the admin
+# loopback mapping 8080->8081, and the persistent ./var/nginx mount that
+# makes the ssl config survive rebuilds) is a SEPARATE compose layer:
+# deploy/ssl/docker-compose.ssl.yml. setup-duckdns.sh adds the layer AND
+# shifts the base loopback ports, because compose MERGES ports from both
+# files and the defaults would collide on host 8080. The gate is the -f
+# flag; do not run the ssl layer by hand without reading
+# deploy/ssl/README_RU.md.
+
+volumes:
+  myapi_var:
+    # SQLite DB + myapi.log; survives down/build/up
+  myapi_env:
+    # myapi.env lives here as ./myapi.env (entrypoint mounts/copies it);
+    # generated with token_hex(32) on first start, chmod 600

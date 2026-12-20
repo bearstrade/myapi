@@ -1,0 +1,236 @@
+/* ============================================================
+   myapi user portal — motion layer.
+   Loaded AFTER portal.css: cascade overlays only, portal.css and
+   the shared css files stay untouched.
+   Login: drifting aurora background (radial layers, 46s/58s),
+   card fade+rise, input focus glow, stronger error shake + red
+   card tint, shimmer on Sign in, brand pulse ring, and a
+   cross-document view transition so the login screen leaves
+   upward (250ms) as the portal fades in — the redirect itself
+   is the animation trigger.
+   Portal: frozen-badge ice pulse, summary card fade+rise
+   (class hook — matches nothing until the markup ships),
+   chart bars/dots grow with a 30ms-class stagger.
+   prefers-reduced-motion freezes everything (bottom of file).
+   ============================================================ */
+
+/* --- login: animated aurora background (CSS-only, dark + green) ------------- */
+
+.login-wrap.motion {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.motion-bg {
+  position: absolute;
+  inset: -35%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(42% 34% at 24% 28%,
+      color-mix(in srgb, var(--accent) 13%, transparent) 0%,
+      transparent 70%),
+    radial-gradient(36% 30% at 76% 68%,
+      color-mix(in srgb, var(--accent) 9%, transparent) 0%,
+      transparent 72%),
+    radial-gradient(28% 24% at 58% 18%,
+      rgba(92, 147, 216, 0.06) 0%,
+      transparent 70%);
+  animation: motion-bg-drift 46s ease-in-out infinite alternate;
+}
+
+.motion-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(30% 26% at 70% 22%,
+      color-mix(in srgb, var(--accent) 7%, transparent) 0%,
+      transparent 70%),
+    radial-gradient(34% 30% at 30% 78%,
+      rgba(92, 147, 216, 0.05) 0%,
+      transparent 72%);
+  animation: motion-bg-drift2 58s ease-in-out infinite alternate;
+}
+
+@keyframes motion-bg-drift {
+  from { transform: translate3d(-4%, -2%, 0) scale(1); }
+  to   { transform: translate3d(4%, 3%, 0) scale(1.12); }
+}
+
+@keyframes motion-bg-drift2 {
+  from { transform: translate3d(3%, 2%, 0) scale(1.08); }
+  to   { transform: translate3d(-3%, -3%, 0) scale(1); }
+}
+
+/* --- login card: fade + rise on load ------------------------------------------ */
+
+.login-wrap.motion .login-card {
+  animation: motion-card-in 400ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+@keyframes motion-card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* --- login inputs: accent glow on focus ---------------------------------------- */
+
+.login-form .input {
+  transition: border-color var(--speed-fast) ease,
+    box-shadow var(--speed-fast) ease;
+}
+
+.login-form .input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim), 0 0 16px var(--accent-dim);
+}
+
+/* --- login submit: shimmer sweep on hover --------------------------------------- */
+
+.login-form .btn-primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.login-form .btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 70%);
+  background-size: 220% 100%;
+  background-position: 130% 0;
+  opacity: 0;
+  transition: opacity var(--speed-fast) ease;
+}
+
+.login-form .btn-primary:not([disabled]):hover::after {
+  opacity: 1;
+  animation: motion-shimmer 900ms ease;
+}
+
+@keyframes motion-shimmer {
+  from { background-position: 130% 0; }
+  to   { background-position: -130% 0; }
+}
+
+/* --- login error: stronger shake + red card tint --------------------------------- */
+/* The pages add .show themselves (existing behavior); the shake here is
+   wider with a slight tilt — the red read is unmistakable. The card tint
+   rides on the same .show state via :has — no JS hook needed. */
+
+.login-error.show {
+  animation: motion-error-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes motion-error-shake {
+  0%   { transform: translateX(0) rotate(0); }
+  15%  { transform: translateX(-7px) rotate(-0.4deg); }
+  30%  { transform: translateX(6px) rotate(0.3deg); }
+  45%  { transform: translateX(-5px) rotate(-0.2deg); }
+  60%  { transform: translateX(4px) rotate(0.15deg); }
+  75%  { transform: translateX(-2px) rotate(0); }
+  100% { transform: translateX(0) rotate(0); }
+}
+
+.login-wrap.motion:has(.login-error.show) .login-card {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  box-shadow: 0 1px 3px var(--shadow-1), 0 0 24px var(--danger-dim);
+}
+
+/* --- login brand mark: slow pulse ring ------------------------------------------- */
+
+.login-brand .brand-mark {
+  position: relative;
+}
+
+.login-brand .brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--accent-line);
+  animation: motion-brand-ring 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes motion-brand-ring {
+  0%   { transform: scale(1); opacity: 0.9; }
+  70%  { transform: scale(1.35); opacity: 0; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+/* --- portal: frozen badge — cold slow pulse --------------------------------------- */
+
+.chip-note {
+  animation: motion-frozen-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes motion-frozen-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; border-color: var(--border-strong); }
+  50%      { box-shadow: 0 0 12px 1px rgba(92, 147, 216, 0.18);
+             border-color: color-mix(in srgb, var(--info) 45%, transparent); }
+}
+
+/* --- portal: summary card — fade + rise on render ------------------------------ */----
+/* Class hook only: the page renders the card as .card.summary-card into
+   #keys-summary-slot (their zone). This motion rule targets that real
+   markup with a pure overlay — no markup change needed on their side. */
+
+.card.summary-card {
+  animation: motion-card-in 400ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+/* --- portal usage chart: bars grow / dots pop / lines fade in ----------------------- */
+/* the stagger is applied by the ui.js motion
+   helper as inline animation-delay (30ms per day column);
+   a stack/lines switch re-renders the svg and the new mode's entrance
+   plays — that IS the crossfade. */
+
+.chart rect.chart-bar-in,
+.chart rect.chart-bar-out {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: motion-bar-grow 420ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+@keyframes motion-bar-grow {
+  from { transform: scaleY(0.02); opacity: 0.4; }
+  to   { transform: scaleY(1); opacity: 1; }
+}
+
+.chart .chart-line {
+  animation: motion-line-in 320ms ease backwards;
+}
+
+@keyframes motion-line-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.chart circle.chart-bar-in,
+.chart circle.chart-bar-out {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: motion-dot-pop 300ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+@keyframes motion-dot-pop {
+  from { transform: scale(0); }
+  to   { transform: scale(1); }
+}
+
+/* --- gate: reduced motion freezes everything ------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

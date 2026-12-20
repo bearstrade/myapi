@@ -1,0 +1,107 @@
+/* ============================================================
+   myapi UI — theme tokens.
+   Transferred from the approved design mock (docs/design/mock,
+) — the mock is the visual canon. Components reference
+   variables only, no literal colors elsewhere. Dark theme is the
+   product invariant (no light theme). Accent is switchable via
+   <html data-accent="..."> and persisted in localStorage.
+   ============================================================ */
+
+:root {
+  /* surfaces */
+  --bg: #0a0b0d;              /* app background — deep black */
+  --bg-panel: #141619;        /* cards, sidebar, topbar — raised panels */
+  --bg-panel-2: #1c1f24;      /* hover state, nested blocks, menus */
+  --bg-inset: #0e1013;        /* inputs, chips, tracks, code chips */
+  --bg-backdrop: rgba(4, 5, 6, 0.66); /* scrim behind modals */
+
+  /* borders */
+  --border: #25282e;          /* hairline separators */
+  --border-strong: #363a41;   /* emphasized borders: menus, inputs focused */
+
+  /* text */
+  --text: #e9e8e4;            /* primary text */
+  --text-2: #9aa0a9;          /* secondary text */
+  --text-3: #6e747d;          /* muted text, placeholders */
+
+  /* semantic (status only, never used as the accent) */
+  --danger: #e0565c;
+  --danger-dim: rgba(224, 86, 92, 0.13);
+  --warning: #dda23f;
+  --warning-dim: rgba(221, 162, 63, 0.13);
+  --success: #47b872;
+  --success-dim: rgba(71, 184, 114, 0.13);
+  --info: #5c93d8;
+  --info-dim: rgba(92, 147, 216, 0.13);
+
+  /* chart series (Usage graph): the neutral grey "out" line —
+     every token lives here (--chart-in/--chart-grid stay at the
+     chart rules in components.css) */
+  --chart-out: #7e858f;
+
+  /* accent default: green (switchable in Settings) */
+  --accent: #45bd7d;
+  --accent-hover: #5fce90;
+  --accent-ink: #07130d;      /* readable text on accent fills */
+  --accent-dim: rgba(69, 189, 125, 0.14);
+  --accent-line: rgba(69, 189, 125, 0.42);
+  /* accent swatch palette (one source for every accent-colored dot) */
+  --accent-green: #45bd7d;
+  --accent-amber: #d7a13c;
+  --accent-violet: #9d8bf0;
+
+  /* effects */
+  --focus-ring: rgba(160, 190, 255, 0.5);
+  --shadow-1: rgba(0, 0, 0, 0.4);   /* cards */
+  --shadow-2: rgba(0, 0, 0, 0.55);  /* modals, menus */
+  --scrollbar: #2b2e34;
+
+  /* typography: local system stack only — no CDN, no webfonts */
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu,
+    "Noto Sans", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas,
+    Menlo, monospace;
+
+  /* shape & motion (restrained, in the donor spirit) */
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --radius-l: 14px;
+  --speed-fast: 110ms;
+  --speed-mid: 180ms;
+
+  /* density: comfortable defaults (overridden by data-density=compact) */
+  --fs-base: 14px;
+  --fs-small: 12.5px;
+  --row-h: 42px;
+  --pad-card: 18px;
+  --gap-card: 14px;   /* single inter-card gap  */
+  --pad-page: 26px;
+  --sidebar-w: 236px;
+  --topbar-h: 56px;
+}
+
+html[data-accent="amber"] {
+  --accent: #d7a13c;
+  --accent-hover: #e5b356;
+  --accent-ink: #191104;
+  --accent-dim: rgba(215, 161, 60, 0.14);
+  --accent-line: rgba(215, 161, 60, 0.42);
+}
+
+html[data-accent="violet"] {
+  --accent: #9d8bf0;
+  --accent-hover: #b0a1f5;
+  --accent-ink: #100c1f;
+  --accent-dim: rgba(157, 139, 240, 0.15);
+  --accent-line: rgba(157, 139, 240, 0.42);
+}
+
+html[data-density="compact"] {
+  --fs-base: 13px;
+  --fs-small: 11.5px;
+  --row-h: 34px;
+  --pad-card: 12px;
+  --pad-page: 18px;
+  --sidebar-w: 208px;
+  --topbar-h: 46px;
+}

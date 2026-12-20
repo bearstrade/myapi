@@ -1,0 +1,627 @@
+/* ============================================================
+   myapi UI — widgets: collapsible sidebar (both UIs),
+   keys-table compact mode, small layout polish that no longer
+   fits components.css (1992-line guard).
+   Cascade order: theme -> base -> components -> widgets -> motion.
+   Colors and motion via theme variables only; the <768 burger
+   overlay (base.css) is untouched — collapse is desktop-only.
+   ============================================================ */
+
+/* --- collapsible sidebar (track canon) ----------------------------------
+   Desktop >=768: the brand row gains an icon button; clicking toggles
+   html.sidebar-collapsed -> the sidebar narrows to a 56px icon rail
+   (labels hidden, title tooltips on) and the .app grid tracks switch
+   to 56px 1fr, so the content fills the freed width (no hole). The
+   glide lives on the sidebar width transition only — never on the
+   grid tracks. State persists per UI: localStorage
+   "myapi-sidebar" (admin) / "myapi-portal-sidebar" (portal).
+   Mobile <768 keeps the base.css burger overlay as-is. */
+
+.sidebar-toggle {
+  display: none; /* desktop-only: shown by the media query below */
+  margin-left: auto;
+  flex: none;
+}
+
+.brand-name,
+.brand-tag,
+.nav-item > span,
+.sidebar-foot {
+  transition: opacity 160ms ease;
+}
+
+@media (min-width: 768px) {
+  .sidebar-toggle {
+    display: inline-grid;
+  }
+
+  .sidebar {
+    transition: width 240ms ease, transform 240ms ease;
+    width: var(--sidebar-w);
+  }
+
+  /* the grid tracks are the single source of truth for the layout
+     width; NO transition on grid-template-columns :
+     Chrome does not animate between computed track values on a class
+     switch, and a throttled pane freezes the transition mid-flight
+     (stuck 236px track = the hole the owner saw; cards sticking on F5) */
+  .app {
+    grid-template-columns: var(--sidebar-w) 1fr;
+  }
+
+  /* clip the rail during the expand glide: labels re-appear at full
+     width while the rail is still narrow, so without the clip they
+     spill over the border for the 240ms of the width transition */
+  .sidebar {
+    overflow: hidden;
+  }
+
+  /* collapsed: switch the TRACKS themselves (canon) — the
+     content column grows to fill the freed width with no hole; the
+     visual glide is carried by the .sidebar width transition above */
+  html.sidebar-collapsed .app {
+    grid-template-columns: 56px 1fr;
+  }
+
+  html.sidebar-collapsed .sidebar {
+    width: 56px;
+    padding: 14px 8px;
+  }
+
+  /* content area: the grid column above IS the single source of the
+     width animation (56px rail when collapsed) — an extra margin-left
+     would double-shift the content and crush the settings grid into
+     one narrow column (owner demo note 15.11), so no margin here */
+  .main {
+    min-width: 0;
+  }
+
+  html.sidebar-collapsed .brand {
+    padding: 6px 4px 18px;
+    justify-content: center;
+  }
+
+  /* Regression fix: the collapsed rail used
+     to hide labels with opacity only — they kept their layout width
+     (30-69px each) and shoved the icons out through the left border
+     (half-clipped icons + empty buttons; the brand logo ended up at
+     x=-49). They must leave the LAYOUT entirely. The brand logo is
+     hidden too: logo (26px) + toggle (28px) cannot fit the 40px rail,
+     so the rail head is the centered toggle alone. */
+  html.sidebar-collapsed .brand-name,
+  html.sidebar-collapsed .brand-tag,
+  html.sidebar-collapsed .brand-mark,
+  html.sidebar-collapsed .nav-item > span,
+  html.sidebar-collapsed .sidebar-foot {
+    display: none;
+    pointer-events: none;
+  }
+
+  html.sidebar-collapsed .nav-item {
+    justify-content: center;
+    padding: 8px 0;
+    gap: 0;
+  }
+
+  html.sidebar-collapsed .sidebar-toggle {
+    margin-left: 0;
+  }
+
+  html.sidebar-collapsed .sidebar-toggle .ico {
+    transform: rotate(180deg);
+    transition: transform 240ms ease;
+  }
+
+  html.sidebar-collapsed .sidebar-note,
+  html.sidebar-collapsed .nav-badge {
+    display: none;
+  }
+}
+
+.sidebar-toggle .ico {
+  transition: transform 240ms ease;
+}
+
+/* icon: collapse chevrons (double-left); rotate when collapsed */
+.ico-chevrons-left {
+  --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m11 17-5-5 5-5'/><path d='m18 17-5-5 5-5'/></svg>");
+}
+
+/* reduced motion (gate): collapse/expand is instant */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .app,
+  .main,
+  .sidebar-toggle .ico,
+  .brand-name,
+  .brand-tag,
+  .nav-item > span,
+  .sidebar-foot {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* --- settings grid: single full-width column ----------------------------
+   The two-column grid kept producing holes and ragged pairs in
+   real Chrome (row heights differ per pair: 378 vs 173 vs 443 —
+   every card has its own natural height). Superseded by the
+   two-column layout below: left stack + the
+   big About card in a full-height right rail. */
+
+/* --- keys table compact mode --------------------------------------------
+   Goal: at 1024px with the collapsed 56px sidebar the admin Keys table
+   fits without horizontal scroll. Density cuts apply >=1024 only;
+   below that the base.css mobile rules keep their old values. */
+
+@media (min-width: 1024px) {
+  table.table.keys-table {
+    font-size: 12.5px;
+  }
+
+  .keys-table th {
+    padding: 6px 8px;
+    font-size: 10.5px;
+  }
+
+  .keys-table td {
+    padding: 6px 8px;
+    height: auto;
+  }
+
+  .keys-table .chip {
+    padding: 1px 8px;
+    font-size: 10.5px;
+    line-height: 16px;
+    height: 18px;
+    gap: 5px;
+  }
+
+  .keys-table .cell-mask {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  /* spent cells: number + bar in ONE compact line (no stacked label) */
+  .keys-table .cell-progress .progress {
+    flex-direction: column;
+    gap: 3px;
+    min-width: 104px;
+  }
+
+  .keys-table .cell-progress .progress-label {
+    font-size: 10.5px;
+    gap: 6px;
+  }
+
+  .keys-table .cell-progress .progress-label .pl-limit {
+    display: none; /* limit stays in the Limit column and the title */
+  }
+}
+
+/* while the sidebar rail is collapsed the table gets the
+   full reclaimed width distributed by the browser (fixed layout):
+   every column fits, no horizontal scroll at 1024/1440. The table has
+   white-space: nowrap cells, so auto layout would keep a min-width
+   wider than the wrap — fixed layout truncates label/user instead.
+   Applied at >=1024 only: below that the base.css mobile scroll is
+   the intended behavior. */
+@media (min-width: 1024px) {
+  html.sidebar-collapsed table.table.keys-table {
+    table-layout: fixed;
+    width: calc(100% - 3px); /* border-collapse rounding: keep sw <= cw */
+  }
+
+  /* fixed layout honors th width as the distribution base: give the
+     spent columns their compact 104px and the actions column its
+     two-button width; label/user/date columns shrink and truncate.
+     Portal keys-table (8 cols, no Actions): the last column is Created. */
+  html.sidebar-collapsed .keys-table th:nth-child(6),
+  html.sidebar-collapsed .keys-table th:nth-child(7) {
+    width: 104px;
+  }
+
+  html.sidebar-collapsed .keys-table th:nth-child(1),
+  html.sidebar-collapsed .keys-table th:nth-child(2) {
+    width: auto;
+  }
+
+  html.sidebar-collapsed .keys-table th:last-child {
+    /* 124px was tuned for EN buttons; RU pairs (Заморозить + Отозвать)
+       need ~157px of content and clipped mid-word. 176px fits the
+       RU pair with the compact button sizes. */
+    width: 176px;
+  }
+
+  /* safety: if a locale still outgrows the column, wrap to a second
+     line BETWEEN buttons instead of clipping mid-word */
+  html.sidebar-collapsed .keys-table td.actions {
+    white-space: normal;
+  }
+
+  html.sidebar-collapsed .keys-table:not(:has(td.actions)) th:last-child {
+    width: auto; /* portal: last column is Created, no actions to size */
+  }
+
+  /* narrow columns get two-line headers instead of painted-over text;
+     th/td clamp their own box so text never paints over the neighbour */
+  html.sidebar-collapsed .keys-table th {
+    white-space: normal;
+    overflow: hidden;
+  }
+
+  html.sidebar-collapsed .keys-table td {
+    overflow: hidden;
+    max-width: 0;
+  }
+
+  html.sidebar-collapsed .keys-table td > * {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  html.sidebar-collapsed .keys-table .actions .btn {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+}
+
+
+/* compact number cells / dates / user: markup-level classes shared by
+   both UIs; widths stay natural so the table hugs its content */
+.keys-table .cell-user {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keys-table .cell-date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* the key label cell must shrink instead of pushing the
+   table wider than its wrap (label truncates, mono id rides along);
+   without this the Keys table cannot win back the sidebar's 180px */
+.table-label {
+  max-width: 100%;
+}
+
+.keys-table .table-label {
+  min-width: 0;
+}
+
+.keys-table .table-label .label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keys-table .table-label .label-id,
+.keys-table .table-label .label-mask {
+  flex: none;
+}
+
+/* --- settings page ------------------------------------------------------------------ */---------
+
+.settings-grid {
+  display: grid;
+  /* Left column = all setting cards stacked;
+     right column = the big "About myapi" card spanning full height of
+     the left stack. About never ends higher than the last left card.
+     Column flow + 5 explicit rows keeps the left stack gapless (auto
+     row flow with the spanning card punched a 1100px hole).
+     Inter-card gap is the single --gap-card token —
+     the only gap definition for this page (no competing rulesheets).
+     NO align-items:start (root cause): with start, the
+     stretch-spanning About distributed its extra height into the five
+     auto rows, so the VISIBLE gaps grew past 14px and varied with
+     About's rendered height (browser/locale dependent — the owner's
+     "huge, different in Brave" report). With the default stretch the
+     cards fill their rows and the visible gap is exactly --gap-card
+     everywhere, independent of About's height. */
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto;
+  grid-auto-flow: column;
+  gap: var(--gap-card);
+}
+
+/* every card except About goes into column 1, stacked in rows;
+   .about-card (components.css) keeps its explicit column 2 / row 1..-1 */
+.settings-grid > .card:not(.about-card) {
+  grid-column: 1;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setting-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.setting-row:first-child {
+  padding-top: 0;
+}
+
+.setting-info {
+  min-width: 0;
+}
+
+.setting-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.setting-desc {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-top: 1px;
+  line-height: 1.45;
+}
+
+.setting-control {
+  margin-left: auto;
+  flex: none;
+}
+
+.setting-control .dropdown-btn {
+  min-width: 170px;
+}
+
+/* Mobile layout: Operations row stacks vertically — the
+   title+description take the FULL card width (one flowing paragraph,
+   not a squeezed column), a thin border under .setting-info is the
+   divider, and the badge+buttons row sits BELOW that line. Placed
+   after :last-child so the divider is intentional (the stacked row
+   is the only row in the card). Mobile wrap rules stay compatible:
+   the control is already full-width here. */
+.setting-row.setting-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  border-bottom: 0; /* the divider lives under .setting-info; the row
+     is followed by the hidden #ops-status, so :last-child never
+     disarms the generic row border — kill it here to avoid a
+     double line */
+}
+
+.setting-row.setting-row-stack .setting-info {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.setting-row.setting-row-stack .setting-control {
+  margin-left: 0;
+  width: 100%;
+}
+
+.accent-options {
+  display: flex;
+  gap: 8px;
+}
+
+.accent-option {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  position: relative;
+  transition: transform var(--speed-fast) ease, border-color var(--speed-fast) ease;
+}
+
+/* swatch colors come from theme.css variables only — no hex here */
+.accent-option[data-accent-option="green"]  { background: var(--accent-green); }
+.accent-option[data-accent-option="amber"]  { background: var(--accent-amber); }
+.accent-option[data-accent-option="violet"] { background: var(--accent-violet); }
+
+.accent-option:hover {
+  transform: scale(1.12);
+}
+
+.accent-option.active {
+  border-color: var(--text);
+}
+
+/* --- settings two-column (threshold):
+     the right-rail About exists down to 860px — below that the page
+     falls back to the single full-width stack. Owner window 1010px
+     used to hit the old 1023px fallback and lost the two columns. --- */
+@media (max-width: 859px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .settings-grid > .card,
+  .settings-grid > .about-card {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* --- topbar on narrow screens (mobile revision) -------------------------
+   Found live at 390px with the ru|en switcher mounted: topbar-right
+   (health chip + switcher + accent dots) exceeded the viewport and
+   produced a horizontal scroll. The accent dots are a shortcut for a
+   setting that lives in Settings → Appearance anyway — below 600px
+   they yield space to the language switcher (which stays: it is the
+   only way to change the locale on the page).
+   Same overflow found on the PORTAL topbar ("Sign out" clipped at
+   390px): the userbox avatar+name are decorative there (the identity
+   card on the page shows the same info) — hidden <600px, signout and
+   the switcher stay. */
+@media (max-width: 599px) {
+  .topbar-right .accent-dots,
+  .topbar-right .userbox .avatar,
+  .topbar-right .userbox .user-name {
+    display: none;
+  }
+}
+
+/* --- data tables: compact + text truncation + smart scroll --------------
+   Request from real usage: long cells (display names,
+   GGUF model paths, wide action buttons) pushed the tables past the
+   screen, so the wrapper grew a horizontal scrollbar even on wide
+   monitors. Recipe, CSS-only (every table already lives inside a
+   .table-wrap with overflow-x: auto):
+   1) compact density >=1024 — the recipe the keys table got in
+      (6px paddings, 10.5px caps, 12.5px text);
+   2) desktop >=768: FIXED table layout with per-table column widths —
+      every cell ellipsifies within its column instead of pushing the
+      whole table wide;
+   3) the horizontal scroll stays as the honest fallback: each table
+      keeps a min-width, wrappers narrower than that scroll instead of
+      crushing columns into unreadability.
+   Keys tables are excluded (:not(.keys-table)) — they keep their own
+    compact tuning, incl. the collapsed-sidebar fixed layout. */
+
+@media (min-width: 768px) {
+  table.table:not(.keys-table) {
+    font-size: 12.5px;
+  }
+
+  table.table:not(.keys-table) th {
+    padding: 6px 8px;
+    font-size: 10.5px;
+    /* long RU caps ("Отображаемое имя", "Потрачено вых") wrap to a
+       second line instead of clipping — every word stays readable */
+    white-space: normal;
+    letter-spacing: 0.03em;
+  }
+
+  table.table:not(.keys-table) td {
+    height: auto;
+    padding: 6px 10px;
+  }
+
+  table.table:not(.keys-table) {
+    table-layout: fixed;
+  }
+
+  table.table:not(.keys-table) th,
+  table.table:not(.keys-table) td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* inner blocks (labels, chips, buttons) can never push a clipped cell */
+  table.table:not(.keys-table) td > * {
+    max-width: 100%;
+  }
+
+  table.table:not(.keys-table) .table-label {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  table.table:not(.keys-table) .table-label .label-text,
+  table.table:not(.keys-table) .table-label .label-id {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Users (8 columns; portal has no #page-users): login keeps the
+     inline label like the keys table (id pinned, long logins clip),
+     display names take the flexible space; the actions cell holds
+     THREE compact buttons (password / disable|enable / delete). */
+  #page-users table.table:not(.keys-table) {
+    min-width: 960px;
+  }
+
+  #page-users table.table:not(.keys-table) .table-label .label-id {
+    flex: none;
+  }
+
+  #page-users table.table:not(.keys-table) td.actions .btn {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+
+  #page-users table.table:not(.keys-table) th:nth-child(1) { width: 220px; }
+  #page-users table.table:not(.keys-table) th:nth-child(3) { width: 88px; }
+  #page-users table.table:not(.keys-table) th:nth-child(4) { width: 64px; }
+  #page-users table.table:not(.keys-table) th:nth-child(5) { width: 96px; }
+  #page-users table.table:not(.keys-table) th:nth-child(6) { width: 96px; }
+  #page-users table.table:not(.keys-table) th:nth-child(7) { width: 96px; }
+  #page-users table.table:not(.keys-table) th:nth-child(8) { width: 220px; }
+
+  /* admin Usage facts — EXACTLY 7 columns. #page-usage exists in BOTH
+     documents (shared stylesheet, same id), so the admin and portal
+     tables are told apart by their column count via :has (the keys
+     rules already use :has). */
+  #page-usage table.table:not(.keys-table):has(th:nth-child(7)) {
+    min-width: 700px;
+  }
+
+  #page-usage table.table:not(.keys-table):has(th:nth-child(7)) th:nth-child(1) { width: 92px; }
+  #page-usage table.table:not(.keys-table):has(th:nth-child(7)) th:nth-child(5) { width: 64px; }
+  #page-usage table.table:not(.keys-table):has(th:nth-child(7)) th:nth-child(6) { width: 64px; }
+  #page-usage table.table:not(.keys-table):has(th:nth-child(7)) th:nth-child(7) { width: 96px; }
+
+  /* dashboard recent requests (6 columns, sits in a narrow card) —
+     mobile part lives BELOW the media block */
+}
+
+/* --- dashboard recent requests: ALL widths -------------------------------
+   Mobile fix: at <768 the recent-requests table kept
+   the AUTO layout (the rules above are desktop-only), so long key
+   labels (ci-runner-long-check) and GGUF model paths pushed the whole
+   PAGE wide on a 390px phone (scrollWidth 504-1074 at clientWidth 376;
+   the auto table inside the nested .dash-grid .stack flex refuses to
+   shrink, grid items default to min-width:auto). Fix: the SAME recipe
+   as the desktop block — fixed layout + ellipsis + a sane min-width —
+   applied at every width, so on a phone the table scrolls INSIDE its
+   .table-wrap (overflow-x:auto) and never widens the page. Scoped to
+   #page-dashboard ONLY: the Users/Usage tables keep their honest
+   mobile fallback (auto layout + wrapper scroll) — not touched.
+   The base th/td white-space:nowrap is what fixed-layout cells clip. */
+#page-dashboard table.table:not(.keys-table) {
+  table-layout: fixed;
+  min-width: 560px;
+}
+
+#page-dashboard table.table:not(.keys-table) th,
+#page-dashboard table.table:not(.keys-table) td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* inner blocks can never push a clipped cell */
+#page-dashboard table.table:not(.keys-table) td > * {
+  max-width: 100%;
+}
+
+#page-dashboard table.table:not(.keys-table) th:nth-child(1) { width: 92px; }
+#page-dashboard table.table:not(.keys-table) th:nth-child(5) { width: 64px; }
+#page-dashboard table.table:not(.keys-table) th:nth-child(6) { width: 64px; }
+
+/* (continued): the fixed table alone is not enough — the
+   recent-requests card sits inside .dash-grid > .stack, and a grid
+   item's default min-width:auto drags the table's min-content
+   (560px + card padding = 589px) through every wrapper up to the
+   page (measured live: scrollWidth 603 at clientWidth 215 with the
+   fixed table already applied). Zeroing the item floor lets the
+   track shrink; the .table-wrap keeps its overflow-x:auto and takes
+   the horizontal scroll INSIDE the card. Scoped to #page-dashboard
+   only — fr tracks on wide screens still share the full free space,
+   so >=768 rendering is unchanged. */
+#page-dashboard .dash-grid,
+#page-dashboard .dash-grid > .stack {
+  min-width: 0;
+}
+
+/* portal My usage (6 columns: time, key, model, in, out, cache read) */
+@media (min-width: 768px) {
+  #page-usage table.table:not(.keys-table):not(:has(th:nth-child(7))) {
+    min-width: 640px;
+  }
+
+  #page-usage table.table:not(.keys-table):not(:has(th:nth-child(7))) th:nth-child(1) { width: 92px; }
+  #page-usage table.table:not(.keys-table):not(:has(th:nth-child(7))) th:nth-child(4) { width: 64px; }
+  #page-usage table.table:not(.keys-table):not(:has(th:nth-child(7))) th:nth-child(5) { width: 64px; }
+  #page-usage table.table:not(.keys-table):not(:has(th:nth-child(7))) th:nth-child(6) { width: 96px; }
+}

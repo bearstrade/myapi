@@ -1,0 +1,366 @@
+/* forms.css — form controls and the provider-form widget families
+   (moved out of components.css verbatim to keep the file
+   under the line limit; cascade order is preserved — this
+   file loads right after components.css, BEFORE widgets.css).
+   Contents, in the original components.css order: the form section
+   (fields/inputs/switch), the preset catalog spoiler,
+   the model picker bar + checkbox list (incl. model-check
+   reused by the issue-key modal). */
+
+/* --- forms ------------------------------------------------------------------ */
+
+/* switch (custom toggle, mock-donor components.css) — used by the
+   provider add/edit modal */
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 19px;
+  flex: none;
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  transition: background var(--speed-fast) ease, border-color var(--speed-fast) ease;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform var(--speed-fast) ease, background var(--speed-fast) ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--accent-dim);
+  border-color: var(--accent-line);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(15px);
+  background: var(--accent);
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+}
+
+.field-hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: var(--radius-m);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  transition: border-color var(--speed-fast) ease;
+}
+
+.input:hover {
+  border-color: var(--accent-line);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+textarea.input {
+  resize: vertical;
+  min-height: 84px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.input-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* provider-type presets in the Add dialog: the
+   catalog is growing past a dozen, so presets live inside a collapsed
+   <details> spoiler; the summary shows the CURRENT choice.
+   Custom is the default (first, empty fields). Theme vars only. */
+.preset-details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-inset);
+}
+
+.preset-details summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+  color: var(--text-1);
+  list-style: none;
+}
+
+.preset-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.preset-current {
+  margin-left: auto;
+  font-weight: 500;
+  font-size: var(--fs-small);
+  color: var(--accent);
+  background: var(--accent-dim);
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+}
+
+.preset-chevron {
+  color: var(--text-3);
+  transition: transform var(--speed-fast) ease;
+}
+
+.preset-details[open] .preset-chevron {
+  transform: rotate(180deg);
+}
+
+.preset-group {
+  display: grid;
+  gap: 6px;
+  padding: 0 10px 10px;
+}
+
+.preset-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+}
+
+.preset-item input {
+  grid-row: span 2;
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.preset-item.is-selected {
+  border-color: var(--accent-line);
+}
+
+.preset-name {
+  font-weight: 600;
+  color: var(--text-1);
+  /* the 24×24 brand logo sits left of the label; flex
+     keeps text and logo on one line without vertical-align hacks */
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* preset catalog logo (static/avatars/presets, seeded
+   from the ai-brand-logos library). contain, not cover — wide marks
+   must not crop at this size.: wordmark brands (viewBox
+   wider than 2:1, measured per file) carry data-wide="1" and render
+   28×28 in the spoiler so the sign stays legible. */
+.preset-icon {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex: none;
+  border-radius: 5px;
+}
+
+.preset-icon[data-wide] {
+  width: 28px;
+  height: 28px;
+}
+
+.preset-hint {
+  font-size: var(--fs-small);
+  color: var(--text-3);
+}
+
+/* each preset is a CARD (label + memo frame) — the
+   memo holds the exact docs/key links and a one-line note, so the
+   admin never hunts for "where do I get the key". Inside the card
+   the label itself loses its own chrome. */
+.preset-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-inset);
+  padding: 6px;
+}
+
+.preset-card.is-selected {
+  border-color: var(--accent-line);
+}
+
+.preset-card .preset-item {
+  border: none;
+  background: transparent;
+  padding: 2px 6px;
+}
+
+.preset-memo {
+  margin: 4px 6px 2px 26px;  /* indent under the name, past the radio */
+  padding: 6px 9px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-s);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-2);
+  display: grid;
+  gap: 1px;
+}
+
+.preset-memo-line {
+  overflow-wrap: anywhere;
+}
+
+.preset-memo-k {
+  color: var(--text-3);
+  text-transform: uppercase;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  margin-right: 4px;
+}
+
+.preset-memo a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--accent-line);
+}
+
+.preset-memo a:hover {
+  border-bottom-style: solid;
+}
+
+/* model picker — [Load list] bar + the checkbox list
+   (~8 visible rows, scrolls; ≤ 40vh so the 390px screen keeps the
+   modal usable — the modal body scroll stays intact) */
+.pf-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.picker-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.model-picker {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  background: var(--bg-inset);
+  padding: 6px;
+  margin-bottom: 8px;
+  max-height: min(288px, 40vh);
+  overflow-y: auto;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  user-select: none;
+}
+
+.picker-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.picker-row input {
+  accent-color: var(--accent);
+  margin: 0;
+  flex: none;
+  cursor: pointer;
+}
+
+.picker-row span {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-check input {
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.model-check.is-new {
+  border-color: var(--accent-line);
+}
+
+.model-check .model-new {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
