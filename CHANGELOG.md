@@ -7,6 +7,25 @@ admin panel.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/);
 dates are release dates.
 
+## 0.5.2 — 2026-12-29
+
+- In Docker deployments the admin **Update** button now works: tags are
+  fetched and checked out inside the container (the image ships the
+  repository on purpose) and the server restarts gracefully in place.
+  If infrastructure files (`Dockerfile`, `deploy/`, `docker-compose.yml`)
+  changed under the target tag, the upgrade honestly refuses and lists
+  the files with a copyable host-side rebuild command.
+- Installs without a configured `origin` remote fall back to the public
+  repository URL automatically.
+- Notification toasts moved to the bottom-right corner (no longer cover
+  the language switcher) and gained a close button.
+- New: an **AI-agent install playbook** — copy one link
+  (`AGENT_INSTALL.md` / `AGENT_INSTALL_RU.md`), send it to your agent,
+  answer a few questions, and it installs everything itself. Linked
+  from both READMEs.
+- READMEs now include screenshot galleries (English and Russian) and a
+  demo-data generator lives in the repository history for future shots.
+
 ## 0.5.1 — 2026-12-29
 
 - `HEAD` requests are now supported the way monitors expect: `/health`

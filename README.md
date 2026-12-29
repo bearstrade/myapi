@@ -55,6 +55,26 @@ The interface is English by default; Russian can be enabled in the
 admin settings — the switch appears in both the admin panel and the
 portal.
 
+## 🖼️ Screenshots
+
+Demo data, real interface (dark theme is the product invariant):
+
+| Dashboard | Usage |
+|---|---|
+| ![Dashboard](assets/admin-dashboard-en.png) | ![Usage](assets/admin-usage-en.png) |
+
+| Providers | Keys |
+|---|---|
+| ![Providers](assets/admin-providers-en.png) | ![Keys](assets/admin-keys-en.png) |
+
+| User portal — my usage | User portal — my keys |
+|---|---|
+| ![Portal usage](assets/portal-usage-en.png) | ![Portal keys](assets/portal-keys-en.png) |
+
+The full set — including Users, Settings and the portal login/help
+screens — lives in [`assets/`](assets). The same interface is available
+in Russian (see [`README_RU.md`](README_RU.md)).
+
 ## 🔐 How the security is set up
 
 The core idea is **two contours**. The admin panel has **no

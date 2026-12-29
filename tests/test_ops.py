@@ -9,6 +9,7 @@ MYAPI_RESTART_DRY_RUN).
 
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -28,7 +29,7 @@ from services import ops as ops_service
 # a fake "git" answering canned ls-remote/describe output (mode +x)
 _STUB_GIT = """#!/bin/sh
 case "$1" in
-  ls-remote) printf 'abc123\\trefs/tags/v0.1.0\\ndef456\\trefs/tags/v0.5.2\\n';;
+  ls-remote) printf 'abc123\\trefs/tags/v0.1.0\\ndef456\\trefs/tags/v0.5.3\\n';;
   describe) printf 'v0.2.0\\n';;
   *) exit 0;;
 esac
@@ -36,6 +37,81 @@ esac
 
 _STUB_GIT_OFFLINE = """#!/bin/sh
 exit 1
+"""
+
+# the upgrade-plan stubs: every command answers, the infra diff is
+# non-empty (Dockerfile + a deploy/ file changed under the target)
+_STUB_GIT_INFRA = """#!/bin/sh
+case "$1" in
+  ls-remote) printf 'abc123\\trefs/tags/v0.1.0\\ndef456\\trefs/tags/v0.5.3\\n';;
+  describe) printf 'v0.2.0\\n';;
+  rev-parse) exit 0;;
+  diff) printf 'Dockerfile\\ndeploy/ssl/nginx.conf\\n';;
+  *) exit 0;;
+esac
+"""
+
+# detached HEAD: --exact-match fails, rev-parse HEAD answers a SHA,
+# every invoked command is logged to $MYAPI_GIT_LOG for pinning
+_STUB_GIT_DETACHED = """#!/bin/sh
+printf '%s\\n' "$*" >> "$MYAPI_GIT_LOG"
+case "$*" in
+  *"--exact-match"*) exit 1;;
+esac
+case "$1" in
+  ls-remote) printf 'x\\trefs/tags/v0.5.3\\n';;
+  describe) printf 'v0.2.0\\n';;
+  rev-parse) case "$*" in *HEAD*) printf 'abc123def\\n';; *) exit 0;; esac;;
+  *) exit 0;;
+esac
+"""
+
+# no origin remote configured: get-url fails → the fallback must add
+# the public repo URL (logged commands pin the exact invocation)
+_STUB_GIT_NO_REMOTE = """#!/bin/sh
+printf '%s\\n' "$*" >> "$MYAPI_GIT_LOG"
+case "$1" in
+  ls-remote) printf 'x\\trefs/tags/v0.5.3\\n';;
+  remote) exit 1;;
+  *) exit 0;;
+esac
+"""
+
+# a working origin remote: get-url answers a URL → no fallback
+_STUB_GIT_WITH_REMOTE = """#!/bin/sh
+printf '%s\\n' "$*" >> "$MYAPI_GIT_LOG"
+case "$*" in
+  *"get-url"*) printf 'https://git.example.com/myapi.git\\n';;
+esac
+case "$1" in
+  ls-remote) printf 'x\\trefs/tags/v0.5.3\\n';;
+  *) exit 0;;
+esac
+"""
+
+# the target tag exists on the remote but is not known locally (even
+# the fetch would fail): the diff is impossible → unknown_target
+_STUB_GIT_UNKNOWN_TARGET = """#!/bin/sh
+case "$1" in
+  ls-remote) printf 'x\\trefs/tags/v0.5.3\\n';;
+  describe) printf 'v0.2.0\\n';;
+  rev-parse) exit 1;;
+  diff) exit 1;;
+  fetch) exit 1;;
+  *) exit 0;;
+esac
+"""
+
+# real (non-dry-run) worker flow: only fetch/checkout are slow — the
+# plan gate stays fast, the running window is long enough for a
+# deterministic second POST → 409 upgrade_busy
+_STUB_GIT_SLOW_WORK = """#!/bin/sh
+case "$1" in
+  fetch|checkout) sleep 3;;
+  ls-remote) printf 'x\\trefs/tags/v0.9.9\\n';;
+  describe) printf 'v0.2.0\\n';;
+  *) exit 0;;
+esac
 """
 
 
@@ -93,8 +169,8 @@ class VersionTest(OpsTestBase):
         status, payload = self.call("GET", "/v1/ops/version")
         self.assertEqual(status, 200)
         data = payload["data"]
-        self.assertEqual(data["current"], "v0.5.1")  # config.VERSION (describe stub v0.2.0 no longer matches)
-        self.assertEqual(data["latest"], "v0.5.2")
+        self.assertEqual(data["current"], "v0.5.2")  # config.VERSION (describe stub v0.2.0 no longer matches)
+        self.assertEqual(data["latest"], "v0.5.3")
         self.assertFalse(data["up_to_date"])
         self.assertFalse(data["restart_required"])
 
@@ -145,10 +221,10 @@ class UpgradeTest(OpsTestBase):
         self.assertEqual(status, 202)
         self.assertTrue(payload["data"]["started"])
         data = self._wait_state("done")
-        self.assertEqual(data["target"], "v0.5.2")
+        self.assertEqual(data["target"], "v0.5.3")
         joined = "\n".join(data["log"])
         self.assertIn("dry-run: fetch simulated", joined)
-        self.assertIn("dry-run: checkout v0.5.2 simulated", joined)
+        self.assertIn("dry-run: checkout v0.5.3 simulated", joined)
 
     def test_status_starts_idle(self):
         _status, payload = self.call("GET", "/v1/ops/upgrade/status")
@@ -182,6 +258,107 @@ class UpgradeTest(OpsTestBase):
             ops_service._ulog("line")
         _status, payload = self.call("GET", "/v1/ops/upgrade/status")
         self.assertEqual(len(payload["data"]["log"]), 20)
+
+
+class UpgradePlanTest(OpsTestBase):
+    """upgrade_plan diff-logic on git stubs, the origin fallback to
+    PUBLIC_REPO_URL and the docker upgrade-block reason codes."""
+
+    def _git_log(self) -> Path:
+        """A file the recording stubs append every invoked command to
+        (the path travels to the stub through the inherited env)."""
+        log = Path(self._tmp.name) / "git-calls.log"
+        os.environ["MYAPI_GIT_LOG"] = str(log)
+        self.addCleanup(os.environ.pop, "MYAPI_GIT_LOG", None)
+        return log
+
+    def _hide_git_repo(self) -> None:
+        """Point config.PROJECT_ROOT at an empty dir (no .git) — the
+        'image without a repository' scenario, hermetic on any host."""
+        saved = config.PROJECT_ROOT
+        empty = Path(tempfile.mkdtemp(prefix="myapi-no-git-"))
+        config.PROJECT_ROOT = empty
+        self.addCleanup(setattr, config, "PROJECT_ROOT", saved)
+        self.addCleanup(shutil.rmtree, empty, True)
+
+    def test_plan_clean_diff_is_supported_and_safe(self):
+        plan = ops_service.upgrade_plan("v0.5.3")
+        self.assertEqual(plan, {"mode": "host", "infra_changed": False,
+                                "infra_files": [], "supported": True})
+
+    def test_plan_without_target_uses_latest_remote_tag(self):
+        # the base stub answers ls-remote with v0.5.3; the diff is clean
+        plan = ops_service.upgrade_plan()
+        self.assertEqual(plan, {"mode": "host", "infra_changed": False,
+                                "infra_files": [], "supported": True})
+
+    def test_plan_mode_follows_deploy_mode(self):
+        os.environ["MYAPI_DEPLOY_MODE"] = "docker"
+        plan = ops_service.upgrade_plan("v0.5.3")
+        self.assertEqual(plan["mode"], "docker")
+        self.assertTrue(plan["supported"])
+
+    def test_plan_detects_infra_changes_with_file_list(self):
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_INFRA))
+        plan = ops_service.upgrade_plan("v0.5.3")
+        self.assertTrue(plan["infra_changed"])
+        self.assertEqual(plan["infra_files"],
+                         ["Dockerfile", "deploy/ssl/nginx.conf"])
+
+    def test_plan_unsupported_without_git_repo(self):
+        self._hide_git_repo()
+        plan = ops_service.upgrade_plan("v0.5.3")
+        self.assertFalse(plan["supported"])
+        self.assertEqual(plan["mode"], "host")
+        self.assertFalse(plan["infra_changed"])
+        self.assertEqual(plan["infra_files"], [])
+
+    def test_plan_diff_base_is_sha_on_detached_head(self):
+        # no exact tag on HEAD → the commit SHA is the diff base
+        log = self._git_log()
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_DETACHED))
+        plan = ops_service.upgrade_plan("v0.5.3")
+        self.assertFalse(plan["infra_changed"])
+        self.assertTrue(plan["supported"])
+        calls = log.read_text(encoding="utf-8")
+        self.assertIn("describe --tags --exact-match", calls)
+        self.assertIn("rev-parse HEAD", calls)
+        self.assertIn(
+            "diff --name-only abc123def v0.5.3 -- "
+            "Dockerfile deploy/ docker-compose.yml", calls)
+
+    def test_origin_fallback_installs_public_repo_url(self):
+        log = self._git_log()
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_NO_REMOTE))
+        # the fallback must not break the version read itself
+        self.assertEqual(ops_service.latest_tag(), "v0.5.3")
+        calls = log.read_text(encoding="utf-8")
+        self.assertIn("remote get-url origin", calls)
+        self.assertIn("remote add origin " + ops_service.PUBLIC_REPO_URL,
+                      calls)
+
+    def test_existing_origin_is_left_alone(self):
+        log = self._git_log()
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_WITH_REMOTE))
+        self.assertEqual(ops_service.latest_tag(), "v0.5.3")
+        calls = log.read_text(encoding="utf-8")
+        self.assertIn("remote get-url origin", calls)
+        self.assertNotIn("remote add origin", calls)
+
+    def test_docker_upgrade_block_reason_codes(self):
+        # up to date → no plan work at all, plain ok
+        self.assertEqual(ops_service._docker_upgrade_block("v0.5.1", True),
+                         {"supported": True, "infra_changed": False,
+                          "infra_files": [], "reason": "ok"})
+        # latest unknown (offline) → honest offline reason
+        self.assertEqual(ops_service._docker_upgrade_block(None, None),
+                         {"supported": True, "infra_changed": False,
+                          "infra_files": [], "reason": "offline"})
+        # no .git repository → unsupported
+        self._hide_git_repo()
+        self.assertEqual(ops_service._docker_upgrade_block("v0.5.3", False),
+                         {"supported": False, "infra_changed": False,
+                          "infra_files": [], "reason": "no_git"})
 
 
 class RestartDryRunTest(OpsTestBase):

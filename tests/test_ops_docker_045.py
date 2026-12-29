@@ -1,6 +1,9 @@
-"""Docker-aware operations — deploy_mode / upgrade_supported
-in GET /v1/ops/version and the honest 409 upgrade_unsupported_docker
-from POST /v1/ops/upgrade.
+"""Docker-aware operations — deploy_mode / upgrade_supported /
+the version upgrade block and the Docker upgrade contract: an in-place
+upgrade runs on a clean infra diff (202 → done, exactly like a host),
+infra changes refuse with 409 upgrade_needs_rebuild + infra_files,
+a missing .git repo refuses with 409 upgrade_unsupported_docker, and a
+double start stays 409 upgrade_busy.
 
 Every environment probe is pinned explicitly, so the suite is
 hermetic on a bare host AND inside a Docker container: MYAPI_DEPLOY_MODE
@@ -11,7 +14,9 @@ machine running the tests never leaks into a verdict.
 """
 
 import os
+import shutil
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -19,8 +24,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import config
 from services import ops as ops_service
-from test_ops import OpsTestBase
+from test_ops import (_STUB_GIT_INFRA, _STUB_GIT_OFFLINE,
+                      _STUB_GIT_SLOW_WORK, _STUB_GIT_UNKNOWN_TARGET,
+                      OpsTestBase, _write_stub)
 
 
 def _set_mode(mode: str) -> None:
@@ -34,6 +42,16 @@ def _fake_dockerenv(test: unittest.TestCase, present: bool) -> None:
     was = ops_service._dockerenv_present
     ops_service._dockerenv_present = lambda: present
     test.addCleanup(setattr, ops_service, "_dockerenv_present", was)
+
+
+def _hide_git_repo(test: unittest.TestCase) -> None:
+    """Point config.PROJECT_ROOT at an empty dir (no .git) — the
+    'image without a repository' scenario, hermetic on any host."""
+    saved = config.PROJECT_ROOT
+    empty = Path(tempfile.mkdtemp(prefix="myapi-no-git-"))
+    config.PROJECT_ROOT = empty
+    test.addCleanup(setattr, config, "PROJECT_ROOT", saved)
+    test.addCleanup(shutil.rmtree, empty, True)
 
 
 class DeployModeTest(unittest.TestCase):
@@ -85,42 +103,98 @@ class DeployModeTest(unittest.TestCase):
         _fake_dockerenv(self, False)
         self.assertEqual(ops_service.deploy_mode(), "host")
 
-    def test_upgrade_supported_matches_mode(self):
+    def test_upgrade_supported_needs_git_repo_not_mode(self):
+        # both modes support the in-place upgrade when a .git repo
+        # backs the install (a Docker image ships one on purpose)
         os.environ["MYAPI_DEPLOY_MODE"] = "docker"
-        self.assertFalse(ops_service.upgrade_supported())
+        self.assertTrue(ops_service.upgrade_supported())
         os.environ["MYAPI_DEPLOY_MODE"] = "host"
         self.assertTrue(ops_service.upgrade_supported())
+        # without .git neither mode can upgrade in place
+        _hide_git_repo(self)
+        self.assertFalse(ops_service.upgrade_supported())
 
 
 class VersionDockerTest(OpsTestBase):
-    """GET /v1/ops/version carries the deploy fields; classic fields
-    keep their meaning. The git stub comes from
-    OpsTestBase.setUp (ls-remote → v0.5.2, describe → v0.2.0)."""
+    """GET /v1/ops/version in Docker carries the deploy fields AND the
+    upgrade block {supported, infra_changed, infra_files, reason};
+    classic fields keep their meaning. The git stub comes from
+    OpsTestBase.setUp (ls-remote → v0.5.3, describe → v0.2.0)."""
 
-    def test_docker_mode_reports_docker_and_unsupported(self):
+    def test_docker_mode_reports_supported_and_clean_upgrade_block(self):
         _set_mode("docker")
         status, payload = self.call("GET", "/v1/ops/version")
         self.assertEqual(status, 200)
         data = payload["data"]
         self.assertEqual(data["deploy_mode"], "docker")
-        self.assertFalse(data["upgrade_supported"])
+        self.assertTrue(data["upgrade_supported"])  # the image ships .git
+        self.assertEqual(data["upgrade"],
+                         {"supported": True, "infra_changed": False,
+                          "infra_files": [], "reason": "ok"})
         # the classic contract stays intact
-        self.assertEqual(data["current"], "v0.5.1")
-        self.assertEqual(data["latest"], "v0.5.2")
+        self.assertEqual(data["current"], "v0.5.2")
+        self.assertEqual(data["latest"], "v0.5.3")
         self.assertFalse(data["up_to_date"])
         self.assertFalse(data["restart_required"])
 
-    def test_host_mode_reports_host_and_supported(self):
+    def test_docker_mode_reports_infra_changed_with_files(self):
+        _set_mode("docker")
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_INFRA))
+        _status, payload = self.call("GET", "/v1/ops/version")
+        data = payload["data"]
+        self.assertTrue(data["upgrade"]["infra_changed"])
+        self.assertEqual(data["upgrade"]["reason"], "infra_changed")
+        self.assertEqual(data["upgrade"]["infra_files"],
+                         ["Dockerfile", "deploy/ssl/nginx.conf"])
+        self.assertTrue(data["upgrade"]["supported"])
+
+    def test_docker_offline_reports_offline_reason(self):
+        _set_mode("docker")
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_OFFLINE))
+        _status, payload = self.call("GET", "/v1/ops/version")
+        data = payload["data"]
+        self.assertIsNone(data["latest"])
+        self.assertIsNone(data["up_to_date"])
+        self.assertEqual(data["upgrade"],
+                         {"supported": True, "infra_changed": False,
+                          "infra_files": [], "reason": "offline"})
+
+    def test_docker_unknown_target_when_tag_not_known_locally(self):
+        _set_mode("docker")
+        os.environ["MYAPI_GIT_BIN"] = str(
+            _write_stub(_STUB_GIT_UNKNOWN_TARGET))
+        _status, payload = self.call("GET", "/v1/ops/version")
+        data = payload["data"]
+        self.assertEqual(data["latest"], "v0.5.3")
+        self.assertEqual(data["upgrade"],
+                         {"supported": True, "infra_changed": False,
+                          "infra_files": [], "reason": "unknown_target"})
+
+    def test_docker_no_git_reports_unsupported(self):
+        _set_mode("docker")
+        _hide_git_repo(self)
+        _status, payload = self.call("GET", "/v1/ops/version")
+        data = payload["data"]
+        self.assertFalse(data["upgrade_supported"])
+        self.assertEqual(data["upgrade"],
+                         {"supported": False, "infra_changed": False,
+                          "infra_files": [], "reason": "no_git"})
+
+    def test_host_mode_reports_host_without_upgrade_block(self):
         _set_mode("host")
         _status, payload = self.call("GET", "/v1/ops/version")
         data = payload["data"]
         self.assertEqual(data["deploy_mode"], "host")
         self.assertTrue(data["upgrade_supported"])
+        self.assertNotIn("upgrade", data)  # host payload shape unchanged
 
 
 class UpgradeDockerTest(OpsTestBase):
-    """POST /v1/ops/upgrade: 409 + hint in Docker, untouched 202 on
-    host; the service layer refuses to start anything in Docker."""
+    """POST /v1/ops/upgrade — the Docker contract: clean infra diff →
+    202 and the state machine completes (target tag reached); infra
+    changes → 409 upgrade_needs_rebuild with the file list and the
+    rebuild command; no .git → 409 upgrade_unsupported_docker; a
+    double start stays 409 upgrade_busy."""
 
     def _wait_state(self, wanted: str, timeout: float = 5.0) -> dict:
         deadline = time.monotonic() + timeout
@@ -133,30 +207,58 @@ class UpgradeDockerTest(OpsTestBase):
             time.sleep(0.02)
         return data
 
-    def test_upgrade_in_docker_is_409_with_hint_and_idle(self):
+    def test_upgrade_in_docker_runs_on_clean_diff(self):
         _set_mode("docker")
-        status, payload = self.call("POST", "/v1/ops/upgrade", {})
-        self.assertEqual(status, 409)
-        error = payload["error"]
-        self.assertEqual(error["code"], "upgrade_unsupported_docker")
-        self.assertIn("git pull && docker compose up -d --build",
-                      error["details"]["hint"])
-        _status, payload = self.call("GET", "/v1/ops/upgrade/status")
-        self.assertEqual(payload["data"]["state"], "idle")  # never started
-
-    def test_upgrade_service_layer_refuses_in_docker(self):
-        _set_mode("docker")
-        self.assertFalse(ops_service.start_upgrade())
-        _status, payload = self.call("GET", "/v1/ops/upgrade/status")
-        self.assertEqual(payload["data"]["state"], "idle")
-
-    def test_upgrade_on_host_still_starts_and_completes(self):
-        _set_mode("host")
         status, payload = self.call("POST", "/v1/ops/upgrade", {})
         self.assertEqual(status, 202)
         self.assertTrue(payload["data"]["started"])
         data = self._wait_state("done")
-        self.assertEqual(data["target"], "v0.5.2")
+        self.assertEqual(data["target"], "v0.5.3")
+
+    def test_upgrade_in_docker_is_409_needs_rebuild_on_infra_change(self):
+        _set_mode("docker")
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_INFRA))
+        status, payload = self.call("POST", "/v1/ops/upgrade", {})
+        self.assertEqual(status, 409)
+        error = payload["error"]
+        self.assertEqual(error["code"], "upgrade_needs_rebuild")
+        self.assertEqual(error["details"]["infra_files"],
+                         ["Dockerfile", "deploy/ssl/nginx.conf"])
+        self.assertEqual(error["details"]["rebuild_command"],
+                         ops_service.REBUILD_COMMAND)
+        _status, payload = self.call("GET", "/v1/ops/upgrade/status")
+        self.assertEqual(payload["data"]["state"], "idle")  # never started
+
+    def test_upgrade_without_git_repo_is_409_unsupported(self):
+        _set_mode("docker")
+        _hide_git_repo(self)
+        status, payload = self.call("POST", "/v1/ops/upgrade", {})
+        self.assertEqual(status, 409)
+        error = payload["error"]
+        self.assertEqual(error["code"], "upgrade_unsupported_docker")
+        self.assertEqual(error["details"]["rebuild_command"],
+                         ops_service.REBUILD_COMMAND)
+        _status, payload = self.call("GET", "/v1/ops/upgrade/status")
+        self.assertEqual(payload["data"]["state"], "idle")  # never started
+
+    def test_upgrade_service_layer_refuses_without_git(self):
+        _set_mode("docker")
+        _hide_git_repo(self)
+        self.assertFalse(ops_service.start_upgrade())
+        _status, payload = self.call("GET", "/v1/ops/upgrade/status")
+        self.assertEqual(payload["data"]["state"], "idle")
+
+    def test_second_upgrade_in_docker_while_running_is_409_busy(self):
+        _set_mode("docker")
+        os.environ["MYAPI_GIT_BIN"] = str(_write_stub(_STUB_GIT_SLOW_WORK))
+        os.environ.pop("MYAPI_UPGRADE_DRY_RUN")
+        status, _payload = self.call("POST", "/v1/ops/upgrade", {})
+        self.assertEqual(status, 202)  # clean plan → the upgrade starts
+        status, payload = self.call("POST", "/v1/ops/upgrade", {})
+        self.assertEqual(status, 409)
+        self.assertEqual(payload["error"]["code"], "upgrade_busy")
+        data = self._wait_state("done", timeout=10)
+        self.assertEqual(data["target"], "v0.9.9")
 
 
 if __name__ == "__main__":

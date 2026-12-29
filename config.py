@@ -12,7 +12,7 @@ values never enter the DB, code or logs.
 import os
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "var" / "myapi.db"

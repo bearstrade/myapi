@@ -244,21 +244,25 @@ window.PAGES = window.PAGES || {};
       UI.esc(window.t("ops.available", { latest: data.latest })) + "</span>";
   }
 
-  /* in a Docker deployment the plate is joined by an honest
-     Docker badge; the Upgrade button gives way to the rebuild hint. */
+  /* in a Docker deployment the plate is joined by a quiet Docker
+     badge; the Upgrade button works when the upgrade block says the
+     in-place plan is supported (the image ships .git on purpose). */
   function opsDockerBadge(data) {
-    if (!data || data.upgrade_supported !== false) return "";
+    if (!data || data.deploy_mode !== "docker") return "";
     return '<span class="chip chip-disabled" id="ops-docker-badge">' +
       '<span class="dot"></span>' + UI.esc(window.t("ops.docker-badge")) +
       "</span>";
   }
 
   function opsUpgradeButton(data) {
-    if (data && data.upgrade_supported === false) {
-      return ""; /* Docker: no button — the rebuild hint explains why */
-    }
-    const can = data && data.latest !== null && data.latest !== undefined &&
-      data.up_to_date === false;
+    /* supported: docker reads the upgrade block from the version
+       payload; host keeps the classic flag (false = no .git repo —
+       nothing to upgrade in place) */
+    const supported = !data ? false
+      : (data.upgrade ? data.upgrade.supported === true
+        : data.upgrade_supported !== false);
+    const can = supported && data && data.latest !== null &&
+      data.latest !== undefined && data.up_to_date === false;
     return '<button class="btn btn-danger ops-upgrade" id="ops-upgrade" type="button"' +
       (can ? "" : " disabled") + ">" +
       UI.esc(window.t("ops.upgrade")) + "</button>";
@@ -269,6 +273,27 @@ window.PAGES = window.PAGES || {};
     if (!line) return;
     line.hidden = !text;
     line.textContent = text || "";
+  }
+
+  /* the honest rebuild answer: infrastructure files changed under the
+     target tag, so the container cannot checkout in place — show the
+     files and hand the operator the host-side rebuild command */
+  function renderRebuildBlock(details) {
+    const slot = document.getElementById("ops-extra");
+    if (!slot) return;
+    const files = Array.isArray(details.infra_files)
+      ? details.infra_files : [];
+    const cmd = details.rebuild_command || "";
+    slot.innerHTML =
+      '<p class="muted" style="margin:8px 0 4px;font-size:var(--fs-small)">' +
+      UI.esc(window.t("ops.rebuild-note")) + "</p>" +
+      '<ul class="about-list" style="margin:0 0 8px">' +
+      files.map((f) => "<li>" + UI.esc(f) + "</li>").join("") +
+      "</ul>" +
+      '<button class="btn btn-secondary" id="ops-copy-rebuild" type="button">' +
+      UI.esc(window.t("ops.copy-rebuild")) + "</button>";
+    const btn = slot.querySelector("#ops-copy-rebuild");
+    if (btn) btn.addEventListener("click", () => UI.copyText(cmd));
   }
 
   function pollUpgradeStatus() {
@@ -339,12 +364,19 @@ window.PAGES = window.PAGES || {};
     } catch (e) { /* offline: the grey unknown plate renders */ }
 
     if (!slot.isConnected) return; /* the page re-rendered meanwhile */
-    /* Docker deployments get a quiet Docker badge and the
-       honest rebuild hint instead of an Upgrade button; the Restart
-       button stays fully working (graceful drain + exec works in the
-       container). Host installs render exactly as before. */
-    const docker = data && data.upgrade_supported === false;
-    const dockerHint = docker
+    /* Docker deployments: the upgrade verdict comes live from the
+       version payload. When the plan is supported (the image ships
+       .git), the Upgrade button works exactly like on a host — tags
+       are fetched and checked out inside the container, then the
+       server restarts gracefully; a rebuild refusal renders the
+       changed files with a copyable command. Without .git the honest
+       rebuild hint stays. The Restart button is unchanged (drain +
+       exec works in the container). Host installs render exactly as
+       before. */
+    const docker = data && data.deploy_mode === "docker";
+    const dockerUnsupported = docker && data.upgrade &&
+      data.upgrade.supported === false;
+    const dockerHint = dockerUnsupported
       ? '<p class="muted" style="margin:8px 0 0;font-size:var(--fs-small)">' +
         window.t("ops.docker-upgrade-hint") + "</p>"
       : "";
@@ -352,7 +384,8 @@ window.PAGES = window.PAGES || {};
       '<div class="ops-buttons">' + opsPlate(data) + opsDockerBadge(data) +
       opsUpgradeButton(data) +
       '<button class="btn btn-secondary" id="ops-restart" type="button">' +
-      UI.esc(window.t("ops.restart")) + "</button></div>" + dockerHint;
+      UI.esc(window.t("ops.restart")) + "</button></div>" + dockerHint +
+      '<div id="ops-extra"></div>';
 
     const upgradeBtn = document.getElementById("ops-upgrade");
     if (upgradeBtn && !upgradeBtn.disabled) {
@@ -364,7 +397,11 @@ window.PAGES = window.PAGES || {};
           opsStatusLine(window.t("ops.upgrade-running"));
           pollUpgradeStatus();
         } catch (err) {
-          if (err && err.code === "upgrade_busy") {
+          if (err && err.code === "upgrade_needs_rebuild") {
+            const details = (err.payload && err.payload.error &&
+              err.payload.error.details) || {};
+            renderRebuildBlock(details);
+          } else if (err && err.code === "upgrade_busy") {
             opsStatusLine(window.t("ops.upgrade-busy"));
           } else {
             opsStatusLine(window.t("ops.upgrade-failed"));

@@ -8,7 +8,10 @@ Design points :
   offline machine never hangs the version endpoint.
 - upgrade is a state machine (idle/running/done/failed) with a
   single-flight lock; MYAPI_UPGRADE_DRY_RUN=1 simulates fetch/checkout
-  (statuses stay honest, the working tree is untouched).
+  (statuses stay honest, the working tree is untouched). The
+  in-place upgrade works in BOTH deploy modes (a .git repo must be
+  present; Docker images ship one on purpose) — upgrade_plan()
+  refuses when infrastructure files changed under the target tag.
 - graceful restart: the listener stops accepting new connections,
   in-flight requests and SSE streams drain (30s cap), then the process
   os.execv's itself with the SAME argv+env (so --env/--db survive).
@@ -47,12 +50,19 @@ GIT_TIMEOUT_SECONDS = 5.0
 DRAIN_TIMEOUT_SECONDS = 30.0
 TAG_RE = re.compile(r"refs/tags/(v\d+(?:\.\d+)*(?:-\w+)?)$")
 
-# an in-place git upgrade (fetch + checkout) only makes sense
-# for a host install; a Docker deployment must rebuild the image
-# instead, so the upgrade endpoints answer honestly instead of trying.
-DOCKER_UPGRADE_HINT = ("in-place git upgrade is disabled in Docker; "
-                       "rebuild the image with: "
-                       "git pull && docker compose up -d --build")
+# where a remote-less install fetches updates from: Docker images are
+# built from the public repository, and an install whose `origin`
+# remote is missing/empty falls back to this URL before ls-remote
+PUBLIC_REPO_URL = "https://github.com/bearstrade/myapi.git"
+
+# paths whose change between the running and the target tag makes an
+# in-place container upgrade unsafe (the image must be rebuilt on the
+# host instead) — the git diff pathspec and the infra_files answer
+# share this list (deploy/ matches recursively)
+INFRA_DIFF_PATHS = ("Dockerfile", "deploy/", "docker-compose.yml")
+
+# the host-side rebuild command (README "Updating" section, base form)
+REBUILD_COMMAND = "git pull && docker compose up -d --build"
 
 _state_lock = threading.Lock()
 _upgrade = {
@@ -94,9 +104,11 @@ def _tag_key(tag: str) -> tuple:
 
 def latest_tag() -> Optional[str]:
     """Highest version tag from `git ls-remote --tags origin`, or None
-    when the remote is unreachable / no tags answered in time."""
+    when the remote is unreachable / no tags answered in time. A
+    missing origin remote falls back to PUBLIC_REPO_URL first."""
     if not _is_repo():
         return None
+    _ensure_origin()
     try:
         done = _git(["ls-remote", "--tags", "origin"])
     except (subprocess.TimeoutExpired, OSError):
@@ -126,6 +138,36 @@ def current_tag() -> Optional[str]:
     if done.returncode != 0:
         return None
     return done.stdout.strip() or None
+
+
+def _ensure_origin() -> None:
+    """Containers built without remote config (or with it stripped)
+    still fetch from somewhere: when `git remote get-url origin` is
+    empty or errors, the public repository URL is installed as origin
+    first and the fallback is logged (the URL is public — no secret
+    values ever appear here)."""
+    done = _git(["remote", "get-url", "origin"],
+                cwd=str(config.PROJECT_ROOT))
+    if done.returncode == 0 and done.stdout.strip():
+        return
+    log_event("ops.origin_fallback", "config", "-",
+              {"url": PUBLIC_REPO_URL})
+    _git(["remote", "add", "origin", PUBLIC_REPO_URL],
+         cwd=str(config.PROJECT_ROOT))
+
+
+def _current_ref() -> Optional[str]:
+    """The diff base for upgrade_plan(): the exact tag when HEAD sits
+    on one, else the current commit SHA (a SHA diff is always
+    correct — detached checkout heads in containers land here)."""
+    done = _git(["describe", "--tags", "--exact-match"],
+                cwd=str(config.PROJECT_ROOT))
+    if done.returncode == 0 and done.stdout.strip():
+        return done.stdout.strip()
+    done = _git(["rev-parse", "HEAD"], cwd=str(config.PROJECT_ROOT))
+    if done.returncode == 0 and done.stdout.strip():
+        return done.stdout.strip()
+    return None
 
 
 def _dockerenv_present() -> bool:
@@ -158,10 +200,13 @@ def deploy_mode() -> str:
 
 
 def upgrade_supported() -> bool:
-    """True when the in-place git upgrade may run here: a host install
-    only. A Docker deployment rebuilds the image on the host instead
-    (DOCKER_UPGRADE_HINT carries the exact command)."""
-    return deploy_mode() != "docker"
+    """True when the in-place git upgrade (fetch + checkout + graceful
+    restart) may run here: a .git repository must be present. Both
+    deploy modes qualify — a Docker image ships .git on purpose and
+    restarts in place via drain + execv (the same mechanism as on a
+    host). Without .git the only update path is the host-side rebuild
+    (REBUILD_COMMAND carries the exact command)."""
+    return _is_repo()
 
 
 def version_info() -> dict:
@@ -170,7 +215,10 @@ def version_info() -> dict:
     one), latest from ls-remote (None offline), up_to_date None while
     latest is unknown, restart_required from the env watcher.
      adds deploy_mode ("docker" | "host") and upgrade_supported
-    (False in Docker) — the previous fields keep their meaning."""
+    (True iff a .git repo backs the install) — the previous fields
+    keep their meaning. Docker payloads additionally carry the
+    upgrade block {supported, infra_changed, infra_files, reason}:
+    the docker verdict on updating in place vs rebuilding."""
     current = "v" + config.VERSION
     described = current_tag()
     if described is not None and _tag_key(described) == _tag_key(current):
@@ -179,7 +227,7 @@ def version_info() -> dict:
     up_to_date = None
     if latest is not None:
         up_to_date = _tag_key(current) >= _tag_key(latest)
-    return {
+    info = {
         "current": current,
         "latest": latest,
         "up_to_date": up_to_date,
@@ -187,6 +235,94 @@ def version_info() -> dict:
         "deploy_mode": deploy_mode(),
         "upgrade_supported": upgrade_supported(),
     }
+    if info["deploy_mode"] == "docker":
+        info["upgrade"] = _docker_upgrade_block(latest, up_to_date)
+    return info
+
+
+# ── upgrade plan: the docker-aware verdict ──────────────────────────
+def _tag_known_locally(tag: str) -> bool:
+    """True when the tag ref exists in the local .git (a diff against
+    it is possible without any network)."""
+    done = _git(["rev-parse", "--verify", "--quiet",
+                 "refs/tags/%s" % tag], cwd=str(config.PROJECT_ROOT))
+    return done.returncode == 0
+
+
+def _infra_diff(current_ref: str, target_tag: str) -> Optional[List[str]]:
+    """Files under the risky infra paths (INFRA_DIFF_PATHS) that
+    changed between current_ref and target_tag; [] = clean,
+    None = diff impossible (target ref not known locally)."""
+    done = _git(["diff", "--name-only", current_ref, target_tag,
+                 "--"] + list(INFRA_DIFF_PATHS),
+                cwd=str(config.PROJECT_ROOT))
+    if done.returncode != 0:
+        return None
+    return [line.strip() for line in done.stdout.splitlines()
+            if line.strip()]
+
+
+def upgrade_plan(target_tag: Optional[str] = None) -> dict:
+    """The in-place upgrade verdict for one target tag:
+    {"mode": "docker"|"host", "infra_changed": bool,
+     "infra_files": [...], "supported": bool}.
+
+    Mechanics (after `git fetch --tags origin`): `git diff
+    --name-only <current-ref> <target-tag> -- Dockerfile deploy/
+    docker-compose.yml` — empty means the container can checkout in
+    place, non-empty means the image must be rebuilt on the host.
+    current-ref is the exact tag when HEAD sits on one, else the
+    commit SHA. The target ref is fetched first when missing locally
+    (dry-run simulates the fetch, exactly like the upgrade worker);
+    infra_changed stays False when the diff is impossible (offline) —
+    the verdict then degrades to the reason codes, never to silence.
+    """
+    plan = {"mode": deploy_mode(), "infra_changed": False,
+            "infra_files": [], "supported": upgrade_supported()}
+    if not plan["supported"]:
+        return plan
+    if target_tag is None:
+        target_tag = latest_tag()
+    if target_tag is None:
+        return plan
+    if not _tag_known_locally(target_tag) and not _dry_run():
+        _git(["fetch", "--tags", "origin"], cwd=str(config.PROJECT_ROOT))
+    current_ref = _current_ref()
+    if current_ref is None:
+        return plan
+    files = _infra_diff(current_ref, target_tag)
+    if files is None:
+        return plan
+    plan["infra_changed"] = bool(files)
+    plan["infra_files"] = files
+    return plan
+
+
+def _docker_upgrade_block(latest: Optional[str],
+                          up_to_date: Optional[bool]) -> dict:
+    """The upgrade block of version_info() in Docker mode: supported
+    (a .git repo backs the install), infra_changed + infra_files
+    (the rebuild case) and a reason code: ok | infra_changed |
+    no_git | offline | unknown_target."""
+    if not _is_repo():
+        return {"supported": False, "infra_changed": False,
+                "infra_files": [], "reason": "no_git"}
+    if latest is None:
+        return {"supported": True, "infra_changed": False,
+                "infra_files": [], "reason": "offline"}
+    if up_to_date:
+        return {"supported": True, "infra_changed": False,
+                "infra_files": [], "reason": "ok"}
+    plan = upgrade_plan(latest)
+    if not _tag_known_locally(latest):
+        return {"supported": True, "infra_changed": False,
+                "infra_files": [], "reason": "unknown_target"}
+    if plan["infra_changed"]:
+        return {"supported": True, "infra_changed": True,
+                "infra_files": plan["infra_files"],
+                "reason": "infra_changed"}
+    return {"supported": True, "infra_changed": False,
+            "infra_files": [], "reason": "ok"}
 
 
 # ── upgrade state machine ───────────────────────────────────────────
@@ -217,10 +353,9 @@ def start_upgrade(on_complete: Optional[Callable[[str], None]] = None
                   ) -> bool:
     """Kick the background upgrade (fetch --tags, checkout latest,
     graceful restart through on_complete). Returns False when one is
-    already running (single-flight lock) — and never starts
-    anything in a Docker deployment: the HTTP handler answers
-    409 upgrade_unsupported_docker before reaching here, this guard is
-    the second line of defense."""
+    already running (single-flight lock) — or when the install has no
+    .git repository (the HTTP handler answers 409 before reaching
+    here, this guard is the second line of defense)."""
     if not upgrade_supported():
         return False
     with _state_lock:
