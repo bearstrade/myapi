@@ -1,0 +1,43 @@
+# myapi docker build context 
+# Secrets and runtime data NEVER enter the image: myapi.env / var/ / tmp/.
+# .git IS intentionally included (NOT ignored): the admin "Update" button
+# upgrades the running container via git tags (services/ops.py).
+
+# secrets / env 
+myapi.env
+*.env
+!.env.example
+myapi.env.example.real
+# DuckDNS token file — explicit, even though *.env covers it
+duckdns.env
+
+# runtime data: DB + logs live in a volume, not in the image
+var/
+
+# work artifacts (never in git, never in the image)
+tmp/
+
+# internal coordination docs and caches
+# must not enter the image (weight + internal structure; no secrets —
+# belt and suspenders for the public repo)
+Agents/
+Manager/
+NEW_PROJECT_Instruct_Temp/
+.pytest_cache/
+.pytest_cache
+tests/__pycache__/
+
+# python caches
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# editor / os noise
+.DS_Store
+Thumbs.db
+# и внутренние доки-корни (в git выборочно, но образу не нужны)
+RULES.md
+STATUS.md
+docs/

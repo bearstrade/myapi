@@ -1,0 +1,78 @@
+# myapi — SSL contour overlay. Enabled by:
+#   docker compose -f docker-compose.yml -f deploy/ssl/docker-compose.ssl.yml ...
+# (setup-duckdns.sh wires this in — and shifts the base loopback ports,
+# see the ports note below).
+#
+# What the layer adds on top of the base contour:
+#   - myapi: ports 80 (acme + health + 301) and 443 (ssl fail-closed
+#     allowlist) + the ADMIN loopback mapping
+#     127.0.0.1:${MYAPI_ADMIN_PORT:-8080} -> 8081 (SSH tunnel) +
+#     /etc/letsencrypt (read-only certs) + the ACME webroot mount +
+#     the PERSISTENT ssl config mount ./var/nginx ->
+#     /etc/nginx/myapi-ssl.d (read-only): whatever the setup script
+#     rendered there is picked up by the entrypoint on EVERY start, so
+#     SSL survives `docker compose up -d --build` and container
+#     recreation;
+#   - certbot: one-shot helper service (`docker compose run --rm certbot
+#     certonly|renew ...`), image certbot/certbot — NEVER baked into
+#     myapi (updateable independently);
+#   - duckdns: keeps the DuckDNS A-record pointed at the current public
+#     IP of the host (credentials in duckdns.env, chmod 600, not in git).
+#
+# PORTS NOTE: compose MERGES ports from both files
+# (append, not replace) — the base loopback mappings
+# 127.0.0.1:${MYAPI_PORT_HOST:-8080}:80 and
+# 127.0.0.1:${MYAPI_PUBLIC_PORT:-8082}:8082 stay published, and the
+# admin default (8080) would collide with the base full-contour default
+# (8080). setup-duckdns.sh therefore shifts the base mappings (unset
+# MYAPI_PORT_HOST/MYAPI_PUBLIC_PORT -> 18080/18082 for ssl runs and a
+# clear error on any explicit collision). Run the script instead of a
+# bare `docker compose up` (deploy/ssl/README_RU.md).
+
+services:
+  myapi:
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme_webroot:/var/www/certbot
+      - ./var/nginx:/etc/nginx/myapi-ssl.d:ro
+    ports:
+      # plain HTTP stays required forever: ACME webroot + /health
+      # (docker HEALTHCHECK) + the 301 to https; on the VDS publish 80
+      # on the public IP.
+      - "80:80"
+      # ssl termination + the fail-closed public allowlist
+      - "443:443"
+      # admin loopback (SSH tunnel `ssh -L 8080:127.0.0.1:8080`):
+      # the ONLY entrance to the admin UI in ssl mode
+      - "127.0.0.1:${MYAPI_ADMIN_PORT:-8080}:8081"
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: myapi-certbot
+    # certbot itself as the entrypoint: `docker compose run --rm certbot
+    # certonly|renew...` passes the arguments straight through (
+    # fix: the previous echo stub swallowed them — verified — so the
+    # production issue/renew path of never actually ran certbot)
+    entrypoint: ["certbot"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme_webroot:/var/www/certbot
+
+  duckdns:
+    image: alpine:latest
+    container_name: myapi-duckdns
+    restart: unless-stopped
+    env_file:
+      # created by setup-duckdns.sh (DUCKDNS_DOMAIN + DUCKDNS_TOKEN),
+      # chmod 600, covered by .gitignore + .dockerignore
+      - duckdns.env
+    # $$ escapes compose interpolation: the container shell expands
+    # $DUCKDNS_DOMAIN/$DUCKDNS_TOKEN from env_file at runtime
+    entrypoint: ["/bin/sh", "-c", "while :; do R=$$(wget -q -O - \"https://www.duckdns.org/update?domains=$$DUCKDNS_DOMAIN&token=$$DUCKDNS_TOKEN&ip=\" 2>/dev/null); echo \"[duckdns] $$(date '+%F %T') update -> $${R:-FAIL}\"; sleep 15600; done"]
+
+volumes:
+  letsencrypt:
+    # LE certs + private keys. NEVER baked into the image; keys stay
+    # inside this named volume (certbot keeps them chmod 600).
+  acme_webroot:
+    # ACME challenge dir shared by myapi(nginx) + certbot

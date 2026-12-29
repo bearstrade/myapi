@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" data-accent="green">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>myapi</title>
+  <link rel="stylesheet" href="css/theme.css?v=12">
+  <link rel="stylesheet" href="css/base.css?v=12">
+  <link rel="stylesheet" href="css/components.css?v=12">
+  <link rel="stylesheet" href="css/forms.css?v=12">
+  <link rel="stylesheet" href="css/widgets.css?v=12">
+  <link rel="stylesheet" href="css/motion.css?v=12">
+</head>
+<body>
+  <noscript>
+    <div class="noscript-note">
+      The myapi UI requires JavaScript to render pages and talk to the API.
+    </div>
+  </noscript>
+
+  <div class="app">
+
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">m</div>
+        <div class="brand-name">myapi</div>
+        <div class="brand-tag">proxy</div>
+        <button class="icon-btn sidebar-toggle" id="sidebar-toggle" type="button"
+                aria-label="Collapse sidebar" aria-expanded="true"
+                aria-controls="sidebar" data-i18n-title="sidebar.collapse"
+                title="Collapse sidebar">
+          <i class="ico ico-chevrons-left" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <nav class="nav" aria-label="Main navigation">
+        <button class="nav-item" data-page="dashboard" type="button">
+          <i class="ico ico-dashboard" aria-hidden="true"></i> <span data-i18n="nav.dashboard">Dashboard</span>
+        </button>
+        <button class="nav-item" data-page="keys" type="button">
+          <i class="ico ico-keys" aria-hidden="true"></i> <span data-i18n="nav.keys">Keys</span>
+        </button>
+        <button class="nav-item" data-page="providers" type="button">
+          <i class="ico ico-providers" aria-hidden="true"></i> <span data-i18n="nav.providers">Providers</span>
+        </button>
+        <button class="nav-item" data-page="usage" type="button">
+          <i class="ico ico-usage" aria-hidden="true"></i> <span data-i18n="nav.usage">Usage</span>
+        </button>
+        <button class="nav-item" data-page="users" type="button">
+          <i class="ico ico-users" aria-hidden="true"></i> <span data-i18n="nav.users">Users</span>
+        </button>
+        <button class="nav-item" data-page="settings" type="button">
+          <i class="ico ico-settings" aria-hidden="true"></i> <span data-i18n="nav.settings">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sidebar-note" data-i18n-html="sidebar.note">
+          Personal proxy to OpenAI-compatible APIs.<br>
+          Dark theme is the product invariant.
+        </div>
+        <div class="sidebar-note muted" id="sidebar-version">myapi</div>
+      </div>
+    </aside>
+
+    <div class="main">
+
+      <header class="topbar">
+        <button class="burger" id="nav-burger" type="button" aria-label="Open menu"
+                aria-expanded="false" aria-controls="sidebar">
+          <i class="ico ico-burger" aria-hidden="true"></i>
+        </button>
+        <div>
+          <span class="topbar-title" id="topbar-title">Keys</span>
+          <span class="topbar-sub" id="topbar-sub"></span>
+        </div>
+        <div class="topbar-right">
+          <span class="health" id="health-status" data-i18n-title="health.title" title="Live status of the myapi API">
+            <span class="health-dot" id="health-dot"></span>
+            <span id="health-label">checking…</span>
+          </span>
+          <span id="lang-slot"></span>
+          <div class="accent-dots" id="accent-dots" data-i18n-title="accent.title" title="Quick accent switch (full settings live on the Settings page)">
+            <button class="accent-dot active" data-accent-option="green" type="button" aria-label="Green accent"></button>
+            <button class="accent-dot" data-accent-option="amber" type="button" aria-label="Amber accent"></button>
+            <button class="accent-dot" data-accent-option="violet" type="button" aria-label="Violet accent"></button>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+
+        <section class="page active" id="page-dashboard" aria-label="Dashboard">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.dashboard.title">Dashboard</h1>
+              <p class="page-desc" data-i18n="page.dashboard.desc">Overview of nodes, usage, key limits and user spend.</p>
+            </div>
+          </div>
+          <div id="dash-content"></div>
+        </section>
+
+        <section class="page" id="page-keys" aria-label="Keys">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.keys.title">Keys</h1>
+              <p class="page-desc" data-i18n="page.keys.desc">Bearer keys with per-key token limits (in / out, cache reads count as input). The key text is shown once at issue time.</p>
+            </div>
+            <div class="page-head-actions">
+              <button class="btn btn-primary" id="btn-issue-key" type="button">
+                <i class="ico ico-plus ico-sm" aria-hidden="true"></i> <span data-i18n="keys.issue">Issue key</span>
+              </button>
+            </div>
+          </div>
+          <div id="keys-content"></div>
+        </section>
+
+        <section class="page" id="page-providers" aria-label="Providers">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.providers.title">Providers</h1>
+              <p class="page-desc" data-i18n="page.providers.desc">OpenAI-compatible endpoints. Secrets are stored encrypted in the database — write-only fields, masked tails only.</p>
+            </div>
+            <div class="page-head-actions">
+              <button class="btn btn-primary" id="btn-add-provider" type="button">
+                <i class="ico ico-plus ico-sm" aria-hidden="true"></i> <span data-i18n="providers.add">Add provider</span>
+              </button>
+            </div>
+          </div>
+          <div id="providers-content"></div>
+        </section>
+
+        <section class="page" id="page-usage" aria-label="Usage">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.usage.title">Usage</h1>
+              <p class="page-desc" data-i18n="page.usage.desc">Token accounting per key, provider and model.</p>
+            </div>
+          </div>
+          <div id="usage-content"></div>
+        </section>
+
+        <section class="page" id="page-users" aria-label="Users">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.users.title">Users</h1>
+              <p class="page-desc" data-i18n="page.users.desc">Portal users: read-only sign-ins for /portal/. They see their own keys (masked) and their usage — providers, settings and key actions stay hidden.</p>
+            </div>
+            <div class="page-head-actions">
+              <button class="btn btn-primary" id="btn-add-user" type="button">
+                <i class="ico ico-plus ico-sm" aria-hidden="true"></i> <span data-i18n="users.add">Add user</span>
+              </button>
+            </div>
+          </div>
+          <div id="users-content"></div>
+        </section>
+
+        <section class="page" id="page-settings" aria-label="Settings">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title" data-i18n="page.settings.title">Settings</h1>
+              <p class="page-desc" data-i18n="page.settings.desc">Interface preferences. Changes apply immediately and persist locally.</p>
+            </div>
+          </div>
+          <div id="settings-content"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-root" id="modal-root" role="dialog" aria-modal="true"></div>
+  <div class="toast-root" id="toast-root" aria-live="polite"></div>
+  <div class="scrim" id="nav-scrim" aria-hidden="true"></div>
+
+  <script src="js/ui.js"></script>
+  <script src="js/i18n.js?v=13"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/keys.js"></script>
+  <script src="js/pages/users.js?v=13"></script>
+  <script src="js/pages/providers.js"></script>
+  <script src="js/pages/usage.js"></script>
+  <script src="js/pages/settings.js?v=13"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
